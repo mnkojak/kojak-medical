@@ -206,14 +206,14 @@ function productForm(p) {
       const v = id => $(id) ? $(id).value.trim() : '';
       const row = {
         sku: v('fSku'), barcode: v('fBar') || null, name_ar: v('fNameAr'), name_en: v('fNameEn'),
-        category_id: v('fCat') || null, base_price_usd: Number(v('fPrice')),
+        category_id: v('fCat') || null, base_price_usd: v('fPrice') === '' ? null : Number(v('fPrice')),
         unit_ar: v('fUnitAr') || 'قطعة', unit_en: v('fUnitEn') || 'pcs',
         description_ar: v('fDescAr') || null, description_en: v('fDescEn') || null, image_url: v('fImg') || null,
         track_serial: $('fSerial').checked, track_batch: $('fBatch').checked, is_public: $('fPublic').checked
       };
       row.brand_id = p.brand_id || S.brandId;
       if ($('fWar')) row.warranty_months = v('fWar') === '' ? null : Number(v('fWar'));
-      if (!row.sku || !row.name_ar || !row.name_en || v('fPrice') === '' || !(row.base_price_usd >= 0)) { toast(t('required'), 'bad'); return false; }
+      if (!row.sku || !row.name_ar || !row.name_en || (row.base_price_usd !== null && !(row.base_price_usd >= 0))) { toast(t('required'), 'bad'); return false; }
       const res = p.id ? await sb.from('products').update(row).eq('id', p.id) : await sb.from('products').insert(row);
       if (res.error) { toast(errMsg(res.error), 'bad'); return false; }
       toast(t('saved')); renderProducts();
@@ -301,7 +301,8 @@ function analyse(raw) {
     if (!o.sku) o._errors.push(t('errSku'));
     if (!o.name_ar || !o.name_en) o._errors.push(t('errName'));
     const price = Number(String(o.price_usd || '').replace(/[$,\s]/g, ''));
-    if (o.price_usd === undefined || o.price_usd === '' || !(price >= 0)) o._errors.push(t('errPrice')); else o._price = price;
+    if (o.price_usd === undefined || o.price_usd === '') o._price = null;
+    else if (!(price >= 0)) o._errors.push(t('errPrice')); else o._price = price;
     const sk = (o.sku || '').toLowerCase();
     if (sk && seenSku.has(sk)) o._errors.push(t('errDupSku')); seenSku.add(sk);
     if (o.barcode) {
