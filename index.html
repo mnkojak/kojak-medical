@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kojak Medical | كوجك ميديكال</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <a class="logo" href="index.html"><span class="mark">K</span><span><span id="coName" data-t="brand"></span><small data-t="tagline"></small></span></a>
+  <span class="spacer"></span>
+  <button class="btn lang-btn" id="langBtn"></button>
+  <a class="btn" href="admin.html" id="loginLink" data-t="login"></a>
+</div></header>
+
+<section class="hero"><div class="in">
+  <h1 data-t="catalog"></h1>
+  <p class="ratebar" id="rateBar" style="color:#fff;opacity:.85"></p>
+</div></section>
+
+<main class="wrap">
+  <div class="filters">
+    <input type="search" id="q" data-tp="search">
+    <select id="cat"></select>
+    <div class="seg" id="curSeg">
+      <button data-c="usd" data-t="usd"></button>
+      <button data-c="syp" data-t="syp"></button>
+      <button data-c="both" data-t="both"></button>
+    </div>
+  </div>
+  <div id="grid" class="products"></div>
+  <div id="empty" class="empty hidden" data-t="noProducts"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script>
+let products = [], categories = [], currency = null, loggedIn = false;
+
+function companyName() {
+  const n = App.settings['company_name_' + App.lang];
+  document.getElementById('coName').textContent = n || t('brand');
+}
+
+function renderCats() {
+  const sel = document.getElementById('cat'), cur = sel.value;
+  sel.innerHTML = '<option value="">' + esc(t('allCategories')) + '</option>' +
+    categories.map(c => `<option value="${c.id}">${esc(L(c, 'name'))}</option>`).join('');
+  sel.value = cur;
+}
+
+function priceHtml(p) {
+  if (p.price_usd == null) {
+    const vis = App.settings.catalog_price_visibility;
+    return `<span>${esc(vis === 'logged_in' && !loggedIn ? t('loginForPrice') : t('priceOnRequest'))}</span>`;
+  }
+  const usd = fmtUSD(p.price_usd), syp = fmtSYP(p.price_syp);
+  const old = App.settings.syp_show_old && p.price_syp != null ? `<span>${fmtSYPOld(p.price_syp)}</span>` : '';
+  if (currency === 'usd') return `<b>${usd}</b>`;
+  if (currency === 'syp') return `<b>${syp}</b>${old}`;
+  return `<b>${usd}</b><span>${syp}</span>${old}`;
+}
+
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const cat = document.getElementById('cat').value;
+  const list = products.filter(p =>
+    (!cat || p.category_id === cat) &&
+    (!q || [p.name_ar, p.name_en, p.sku, p.barcode].some(v => (v || '').toLowerCase().includes(q))));
+  document.getElementById('grid').innerHTML = list.map(p => `
+    <article class="pcard">
+      <div class="img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy">` : ICON_BOX}</div>
+      <div class="body">
+        <div class="meta"><span>${esc(p.brand || '')}</span><span class="code">${esc(p.sku)}</span></div>
+        <h3>${esc(L(p, 'name'))}</h3>
+        <div class="muted" style="font-size:13px">${esc(L(p, 'category'))}</div>
+        <div class="price">${priceHtml(p)}</div>
+      </div>
+    </article>`).join('');
+  document.getElementById('empty').classList.toggle('hidden', list.length > 0);
+  document.querySelectorAll('#curSeg button').forEach(b => b.classList.toggle('on', b.dataset.c === currency));
+  const rb = document.getElementById('rateBar');
+  rb.textContent = App.rate && products.some(p => p.price_usd != null)
+    ? `${t('rateOf')}: 1 USD = ${num(App.rate.usd_to_syp, 0)} ${t('syp')}` : t('tagline');
+}
+
+function relabel() { applyLang(App.lang); companyName(); renderCats(); render(); }
+
+async function init() {
+  const { data: { session } } = await sb.auth.getSession();
+  loggedIn = !!session;
+  await loadSettings();
+  currency = store.get('km_cur') || App.settings.currency_display || 'both';
+  applyLang(App.lang);
+  document.getElementById('grid').innerHTML = `<div class="empty">${t('loading')}</div>`;
+  const [p, c] = await Promise.all([
+    sb.from('catalog').select('*').order('name_en'),
+    sb.from('categories').select('id,name_ar,name_en,sort_order').eq('is_active', true).order('sort_order'),
+    loadRate()
+  ]);
+  products = p.data || []; categories = c.data || [];
+  if (p.error) toast(errMsg(p.error), 'bad');
+  if (loggedIn) document.getElementById('loginLink').dataset.t = 'admin';
+  relabel();
+}
+
+document.getElementById('langBtn').onclick = () => { App.lang = App.lang === 'ar' ? 'en' : 'ar'; relabel(); };
+document.getElementById('q').oninput = render;
+document.getElementById('cat').onchange = render;
+document.getElementById('curSeg').onclick = e => {
+  const c = e.target.dataset.c; if (!c) return;
+  currency = c; store.set('km_cur', c); render();
+};
+init();
+</script>
+</body>
+</html>
